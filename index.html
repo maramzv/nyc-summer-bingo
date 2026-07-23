@@ -1,0 +1,527 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NYC Summer Bingo</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="root"></div>
+
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <script type="text/babel">
+const { useState, useEffect, useRef } = React;
+
+const STORAGE_KEY = "nyc-summer-bingo-v4";
+const GRID_SIZE = 25;
+const FREE_INDEX = 12;
+const PICK_SIZE = GRID_SIZE - 1;
+
+const CATEGORIES = [
+  { id: "food", label: "Food & Drink", emoji: "🍕" },
+  { id: "outdoors", label: "Outdoors & Parks", emoji: "🌳" },
+  { id: "culture", label: "Culture & Art", emoji: "🎨" },
+  { id: "water", label: "Water & Beaches", emoji: "🌊" },
+  { id: "sports", label: "Sports & Games", emoji: "⚾" },
+  { id: "nightlife", label: "Nightlife", emoji: "🌃" },
+  { id: "hidden", label: "Hidden Gems", emoji: "💎" },
+  { id: "free", label: "Free & Budget", emoji: "💸" },
+  { id: "family", label: "Family Friendly", emoji: "👨‍👩‍👧" },
+  { id: "adventure", label: "Adventurous", emoji: "🎢" },
+];
+
+// Real NYC summer 2026 events/series, researched as of July 2026.
+const EVENTS = [
+  { text: "Bryant Park Movie Nights", detail: "Free outdoor films, Mondays through Sep 14 · Bryant Park", tags: ["outdoors", "free", "culture", "family"] },
+  { text: "Coney Island Friday Night Fireworks", detail: "Fridays 9:45pm through Aug 28 · Coney Island boardwalk", tags: ["free", "water", "family", "nightlife"] },
+  { text: "Smorgasburg Williamsburg", detail: "Saturdays 11am-6pm · Marsha P. Johnson State Park", tags: ["food", "free"] },
+  { text: "Smorgasburg Prospect Park", detail: "Sundays 11am-6pm · Breeze Hill", tags: ["food", "free", "outdoors"] },
+  { text: "Free kayaking at Downtown Boathouse", detail: "Sat/Sun 10am-4:30pm · Pier 26, Hudson River", tags: ["water", "adventure", "free"] },
+  { text: "MoMA PS1 Warm Up", detail: "Fridays from July 24 · MoMA PS1 courtyard DJ sets", tags: ["nightlife", "culture"] },
+  { text: "Whitney Museum Free Friday Nights", detail: "Fridays 5-10pm · Whitney Museum", tags: ["culture", "free", "nightlife"] },
+  { text: "MoMA Free Friday Evenings", detail: "Fridays 5:30-8:30pm, free for NY residents · MoMA", tags: ["culture", "free"] },
+  { text: "MCNY Late-Night Summer Wednesdays", detail: "Wednesdays 5-9pm through Aug 26 · Museum of the City of NY", tags: ["culture", "free", "nightlife"] },
+  { text: "Shakespeare in the Park: The Winter's Tale", detail: "Jul 25 - Aug 23 · Delacorte Theater, Central Park", tags: ["culture", "free"] },
+  { text: "SummerStage free concert series", detail: "Free shows all summer · parks across all 5 boroughs", tags: ["culture", "nightlife", "free"] },
+  { text: "Lincoln Center Summer for the City", detail: "Through Aug 8 · Lincoln Center", tags: ["culture", "family", "free"] },
+  { text: "Bryant Park Picnic Performances", detail: "Free music, dance & theatre all summer · Bryant Park", tags: ["culture", "free", "outdoors"] },
+  { text: "Domino Park Movies in the Square", detail: "Free screenings all summer · Domino Park, Williamsburg", tags: ["free", "family", "outdoors"] },
+  { text: "Summer on the Hudson", detail: "300+ free events, film & birding walks · Riverside Park", tags: ["outdoors", "free", "hidden"] },
+  { text: "Bella Abzug Park yoga & dance parties", detail: "Tuesdays in August · Bella Abzug Park", tags: ["free", "outdoors", "family"] },
+  { text: "Lexington Avenue Summerfest", detail: "Jul 26 · Lexington Ave, Manhattan", tags: ["food", "culture", "family"] },
+  { text: "Grand Central Food Festival", detail: "Jul 30 · near Grand Central Terminal", tags: ["food"] },
+  { text: "Washington Square North Summer Fair", detail: "Aug 8 · Washington Square", tags: ["food", "culture"] },
+  { text: "Steinway Street Astoria Festival", detail: "Aug 9 · Astoria, Queens", tags: ["food", "culture"] },
+  { text: "Financial District Summer Fair", detail: "Aug 9 · Lower Manhattan", tags: ["food", "culture"] },
+  { text: "Eighth Avenue Festival", detail: "Aug 15 · Chelsea, Manhattan", tags: ["food", "culture"] },
+  { text: "Salsa Night at Brooklyn Army Terminal", detail: "Summer at the Terminal series, Jun-Oct · Sunset Park", tags: ["nightlife", "culture"] },
+  { text: "Mets vs Dodgers at Citi Field", detail: "Jul 24-26 · Citi Field, Queens", tags: ["sports", "family"] },
+  { text: "Mets vs Brewers at Citi Field", detail: "Aug 25-27 · Citi Field, Queens", tags: ["sports", "family"] },
+  { text: "Mets vs Astros at Citi Field", detail: "Aug 28-30 · Citi Field, Queens", tags: ["sports", "family"] },
+  { text: "Jazz Age Lawn Party", detail: "Aug 9-10 · Governors Island", tags: ["culture", "nightlife", "hidden"] },
+  { text: "Jazz by the Water concert series", detail: "All summer · Governors Island", tags: ["culture", "water", "free"] },
+  { text: "Rooftop Cinema Club", detail: "Nightly screenings · Midtown rooftop", tags: ["nightlife", "culture", "hidden"] },
+  { text: "Free outdoor movie at Hunter's Point South Park", detail: "NYC Parks summer film series · Long Island City", tags: ["free", "family", "outdoors"] },
+  { text: "Free outdoor movie at Brooklyn Bridge Park", detail: "NYC Parks summer film series · Pier 1", tags: ["free", "family", "outdoors", "water"] },
+  { text: "Intrepid Museum Free Movie Night", detail: "Monthly Free Fridays · Intrepid Sea, Air & Space Museum", tags: ["culture", "free", "family"] },
+  { text: "Downtown Boathouse kayak volunteer orientation", detail: "Sundays 11am through Sep 6 · Pier 26", tags: ["water", "hidden", "adventure"] },
+  { text: "Red Bulls vs Charlotte FC", detail: "Jul 25, 7:30pm · Sports Illustrated Stadium, Harrison NJ", tags: ["sports", "family"] },
+  { text: "Red Bulls vs Orlando City SC", detail: "Aug 1, 7:30pm · Sports Illustrated Stadium, Harrison NJ", tags: ["sports", "family"] },
+  { text: "Red Bulls vs Nashville SC", detail: "Aug 19, 7:30pm · Sports Illustrated Stadium, Harrison NJ", tags: ["sports", "family"] },
+  { text: "Red Bulls vs Chicago Fire FC", detail: "Aug 22 · Sports Illustrated Stadium, Harrison NJ", tags: ["sports", "family"] },
+  { text: "US Open Fan Week: Arthur Ashe Kids' Day", detail: "Aug 23 · Flushing Meadows, Queens", tags: ["sports", "family", "free"] },
+  { text: "US Open Fan Week free grounds days", detail: "Aug 23-29 · Flushing Meadows, Queens", tags: ["sports", "free"] },
+  { text: "Brooklyn Grange rooftop farm tour", detail: "Wednesdays 10am & 11:30am · rooftop farm", tags: ["hidden", "outdoors", "adventure"] },
+  { text: "Lincoln Center's 65th Street Rooftop Garden", detail: "Free, weekday afternoons · Lincoln Center", tags: ["hidden", "free", "outdoors"] },
+  { text: "Free NYC walking tour", detail: "Guided free tour of hidden corners · Manhattan/Brooklyn", tags: ["hidden", "free", "adventure"] },
+  { text: "Governors Island day trip", detail: "Ferry from Manhattan/Brooklyn, seasonal through Oct", tags: ["water", "free", "family", "hidden"] },
+  { text: "Rockaway Beach day", detail: "NYC's surf beach, subway-accessible · Queens", tags: ["water", "outdoors", "family"] },
+  { text: "Coney Island boardwalk, Wonder Wheel & Cyclone", detail: "Amusement district · Coney Island", tags: ["adventure", "family", "water"] },
+  { text: "Roosevelt Island Tram ride", detail: "Cable car over the East River", tags: ["hidden", "family", "adventure"] },
+  { text: "Walk the High Line", detail: "Elevated park, Gansevoort St to 34th St", tags: ["outdoors", "culture", "hidden"] },
+  { text: "Governors Island car-free bike loop", detail: "Rent a bike and loop the island", tags: ["adventure", "outdoors", "family"] },
+];
+
+function shuffle(arr) {
+  const a = [...arr];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+function loadState() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return null;
+    return JSON.parse(raw);
+  } catch {
+    return null;
+  }
+}
+
+function rankedEvents(selectedTags) {
+  const scored = EVENTS.map((item, idx) => ({
+    ...item,
+    id: `event-${idx}`,
+    score: item.tags.filter((t) => selectedTags.includes(t)).length,
+  }));
+  const matched = shuffle(scored.filter((i) => i.score > 0)).sort(
+    (a, b) => b.score - a.score
+  );
+  const rest = shuffle(scored.filter((i) => i.score === 0));
+  return [...matched, ...rest];
+}
+
+function tilesFromEvents(events) {
+  const tiles = shuffle(events).map((ev, i) => ({
+    id: `t-${i}-${Date.now()}`,
+    text: ev.text,
+    detail: ev.detail,
+    done: false,
+    free: false,
+  }));
+  tiles.splice(FREE_INDEX, 0, {
+    id: "free",
+    text: "FREE",
+    detail: "",
+    done: true,
+    free: true,
+  });
+  return tiles;
+}
+
+function shuffleKeepingFree(tiles) {
+  const free = tiles.find((t) => t.free);
+  const rest = shuffle(tiles.filter((t) => !t.free));
+  rest.splice(FREE_INDEX, 0, free);
+  return rest;
+}
+
+function fireConfetti(canvas) {
+  if (!canvas) return;
+  const ctx = canvas.getContext("2d");
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
+  const colors = ["#00c9a7", "#00b4d8", "#ffe27a", "#ff9a5a", "#ff5f7e"];
+  const particles = Array.from({ length: 160 }, () => ({
+    x: Math.random() * canvas.width,
+    y: -20 - Math.random() * canvas.height * 0.4,
+    r: 4 + Math.random() * 4,
+    color: colors[Math.floor(Math.random() * colors.length)],
+    vx: -2.5 + Math.random() * 5,
+    vy: 2 + Math.random() * 3,
+    rotation: Math.random() * 360,
+    vr: -10 + Math.random() * 20,
+    shape: Math.random() > 0.5 ? "rect" : "circle",
+  }));
+  let frame = 0;
+  const maxFrames = 240;
+
+  function tick() {
+    frame++;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    particles.forEach((p) => {
+      p.x += p.vx;
+      p.y += p.vy;
+      p.vy += 0.04;
+      p.rotation += p.vr;
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.rotate((p.rotation * Math.PI) / 180);
+      ctx.fillStyle = p.color;
+      if (p.shape === "rect") {
+        ctx.fillRect(-p.r, -p.r / 2, p.r * 2, p.r);
+      } else {
+        ctx.beginPath();
+        ctx.arc(0, 0, p.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    });
+    if (frame < maxFrames) {
+      canvas._raf = requestAnimationFrame(tick);
+    } else {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+    }
+  }
+
+  if (canvas._raf) cancelAnimationFrame(canvas._raf);
+  canvas._raf = requestAnimationFrame(tick);
+}
+
+function hasBingo(tiles) {
+  if (tiles.length !== GRID_SIZE) return false;
+  const done = tiles.map((t) => t.done);
+  for (let r = 0; r < 5; r++) {
+    if ([0, 1, 2, 3, 4].every((c) => done[r * 5 + c])) return true;
+  }
+  for (let c = 0; c < 5; c++) {
+    if ([0, 1, 2, 3, 4].every((r) => done[r * 5 + c])) return true;
+  }
+  if ([0, 6, 12, 18, 24].every((i) => done[i])) return true;
+  if ([4, 8, 12, 16, 20].every((i) => done[i])) return true;
+  return false;
+}
+
+function PreferencesScreen({ initialSelected, onContinue }) {
+  const [selected, setSelected] = useState(initialSelected || []);
+
+  function toggleCategory(id) {
+    setSelected((prev) =>
+      prev.includes(id) ? prev.filter((c) => c !== id) : [...prev, id]
+    );
+  }
+
+  return (
+    <div className="page">
+      <header className="hero">
+        <h1>☀️ NYC Summer Bingo</h1>
+        <p className="subtitle">
+          Tell us what you're into and we'll find real events for you
+        </p>
+      </header>
+
+      <div className="prefs-card">
+        <p className="prefs-prompt">What are you excited to do this summer?</p>
+        <div className="chip-grid">
+          {CATEGORIES.map((cat) => (
+            <button
+              key={cat.id}
+              type="button"
+              className={
+                "chip" + (selected.includes(cat.id) ? " selected" : "")
+              }
+              onClick={() => toggleCategory(cat.id)}
+            >
+              <span className="chip-emoji">{cat.emoji}</span>
+              {cat.label}
+            </button>
+          ))}
+        </div>
+        <button
+          className="generate-btn"
+          disabled={selected.length === 0}
+          onClick={() => onContinue(selected)}
+        >
+          Find NYC Events
+        </button>
+        {selected.length === 0 && (
+          <p className="prefs-hint">Pick at least one to continue</p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function EventPickerScreen({ preferences, initialPicked, onBack, onGenerate }) {
+  const [picked, setPicked] = useState(initialPicked || []);
+  const events = useState(() => rankedEvents(preferences))[0];
+
+  function toggle(id) {
+    setPicked((prev) => {
+      if (prev.includes(id)) return prev.filter((p) => p !== id);
+      if (prev.length >= PICK_SIZE) return prev;
+      return [...prev, id];
+    });
+  }
+
+  const full = picked.length >= PICK_SIZE;
+
+  return (
+    <div className="page">
+      <header className="hero">
+        <h1>☀️ NYC Summer Bingo</h1>
+        <p className="subtitle">
+          Pick {PICK_SIZE} real NYC events to build your card (center square is
+          always FREE)
+        </p>
+      </header>
+
+      <div className="picker-sticky">
+        <div className="progress-bar">
+          <div
+            className="progress-fill"
+            style={{ width: `${(picked.length / PICK_SIZE) * 100}%` }}
+          ></div>
+        </div>
+        <span className="progress-label">
+          {picked.length} / {PICK_SIZE} selected
+        </span>
+      </div>
+
+      <div className="event-list">
+        {events.map((ev) => {
+          const isPicked = picked.includes(ev.id);
+          return (
+            <div
+              key={ev.id}
+              className={
+                "event-card" +
+                (isPicked ? " picked" : "") +
+                (!isPicked && full ? " disabled" : "") +
+                (ev.score > 0 ? " recommended" : "")
+              }
+              onClick={() => toggle(ev.id)}
+            >
+              <div className="event-check">{isPicked ? "✓" : ""}</div>
+              <div className="event-body">
+                <div className="event-text">
+                  {ev.text}
+                  {ev.score > 0 && (
+                    <span className="event-badge">Recommended</span>
+                  )}
+                </div>
+                <div className="event-detail">{ev.detail}</div>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      <div className="picker-footer">
+        <button className="reset-btn" onClick={onBack}>
+          ← Back to preferences
+        </button>
+        <button
+          className="generate-btn"
+          disabled={picked.length < PICK_SIZE}
+          onClick={() => onGenerate(events.filter((e) => picked.includes(e.id)))}
+        >
+          Generate My Bingo Card
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function BingoScreen({ tiles, setTiles, onEditPicks, onStartOver }) {
+  const [bannerVisible, setBannerVisible] = useState(false);
+  const canvasRef = useRef(null);
+  const prevComplete = useRef(false);
+
+  const total = tiles.length;
+  const doneCount = tiles.filter((t) => t.done).length;
+  const percent = total === 0 ? 0 : Math.round((doneCount / total) * 100);
+  const isComplete = hasBingo(tiles);
+
+  useEffect(() => {
+    if (isComplete && !prevComplete.current) {
+      setBannerVisible(true);
+      fireConfetti(canvasRef.current);
+    }
+    prevComplete.current = isComplete;
+  }, [isComplete]);
+
+  function toggleTile(id) {
+    setTiles((prev) =>
+      prev.map((t) => (t.id === id && !t.free ? { ...t, done: !t.done } : t))
+    );
+  }
+
+  function resetProgress() {
+    setBannerVisible(false);
+    setTiles((prev) => prev.map((t) => ({ ...t, done: !!t.free })));
+  }
+
+  function shuffleLayout() {
+    setBannerVisible(false);
+    setTiles((prev) => shuffleKeepingFree(prev));
+  }
+
+  return (
+    <div className="page">
+      <header className="hero">
+        <h1>☀️ NYC Summer Bingo</h1>
+        <p className="subtitle">Your personalized summer bucket list</p>
+      </header>
+
+      <div className="progress-wrap">
+        <div className="progress-bar">
+          <div
+            className="progress-fill"
+            style={{ width: `${percent}%` }}
+          ></div>
+        </div>
+        <span className="progress-label">
+          {doneCount} / {total} complete ({percent}%)
+        </span>
+      </div>
+
+      <canvas ref={canvasRef} className="confetti-canvas"></canvas>
+
+      {bannerVisible && (
+        <div
+          className="celebration-overlay"
+          onClick={() => setBannerVisible(false)}
+        >
+          <div
+            className="celebration-modal"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              className="celebration-close"
+              onClick={() => setBannerVisible(false)}
+              aria-label="Close"
+            >
+              ×
+            </button>
+            <div className="celebration-trophy">🏆</div>
+            <div className="celebration-title">BINGO!</div>
+            <div className="celebration-subtitle">
+              You are officially a NYC Summer Legend
+            </div>
+          </div>
+        </div>
+      )}
+
+      <div className="grid">
+        {tiles.map((tile, i) => (
+          <div
+            key={tile.id}
+            className={
+              "tile" + (tile.done ? " done" : "") + (tile.free ? " free" : "")
+            }
+            onClick={() => toggleTile(tile.id)}
+          >
+            <span className="tile-text">{tile.text}</span>
+            {tile.done && !tile.free && <span className="stamp">✓</span>}
+            {tile.detail && (
+              <div
+                className={
+                  "tile-tooltip" + (i % 5 === 0 ? " align-left" : "") +
+                  (i % 5 === 4 ? " align-right" : "") +
+                  (i < 5 ? " below" : "")
+                }
+              >
+                {tile.detail}
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
+
+      <div className="footer-actions">
+        <button className="reset-btn" onClick={resetProgress}>
+          Reset Progress
+        </button>
+        <button className="reset-btn" onClick={shuffleLayout}>
+          🔀 Shuffle Layout
+        </button>
+        <button className="reset-btn" onClick={onEditPicks}>
+          Edit Picks
+        </button>
+        <button className="reset-btn" onClick={onStartOver}>
+          Start Over
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function App() {
+  const saved = loadState();
+  const [view, setView] = useState((saved && saved.view) || "prefs");
+  const [preferences, setPreferences] = useState(
+    (saved && saved.preferences) || []
+  );
+  const [pickedIds, setPickedIds] = useState((saved && saved.pickedIds) || []);
+  const [tiles, setTiles] = useState((saved && saved.tiles) || []);
+
+  useEffect(() => {
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({ view, preferences, pickedIds, tiles })
+    );
+  }, [view, preferences, pickedIds, tiles]);
+
+  function handlePrefsContinue(selected) {
+    setPreferences(selected);
+    setView("picker");
+  }
+
+  function handleGenerate(chosenEvents) {
+    setPickedIds(chosenEvents.map((e) => e.id));
+    setTiles(tilesFromEvents(chosenEvents));
+    setView("card");
+  }
+
+  if (view === "prefs") {
+    return (
+      <PreferencesScreen
+        initialSelected={preferences}
+        onContinue={handlePrefsContinue}
+      />
+    );
+  }
+
+  if (view === "picker") {
+    return (
+      <EventPickerScreen
+        preferences={preferences}
+        initialPicked={pickedIds}
+        onBack={() => setView("prefs")}
+        onGenerate={handleGenerate}
+      />
+    );
+  }
+
+  return (
+    <BingoScreen
+      tiles={tiles}
+      setTiles={setTiles}
+      onEditPicks={() => setView("picker")}
+      onStartOver={() => setView("prefs")}
+    />
+  );
+}
+
+const root = ReactDOM.createRoot(document.getElementById("root"));
+root.render(<App />);
+  </script>
+</body>
+</html>
